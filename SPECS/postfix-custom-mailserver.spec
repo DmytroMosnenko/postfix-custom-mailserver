@@ -2,7 +2,7 @@
 %{!?_unitdir: %global _unitdir %{_prefix}/lib/systemd/system}
 
 Name:           postfix-custom-mailserver
-Version:        3.3
+Version:        3.4
 Release:        1%{?dist}
 Summary:        Idempotent Postfix + OpenDKIM setup for outbound application mail
 License:        MIT
@@ -33,7 +33,7 @@ AlmaLinux, with OpenDKIM signing to satisfy Gmail/Outlook deliverability.
 The package installs idempotent administration helpers:
   mailserver-configure.sh   — apply/refresh Postfix + OpenDKIM configuration
   generate-dkim-key.sh      — generate DKIM keys and register them
-  add-alias.sh              — safely add /etc/aliases entries
+  add-alias.sh              — safely add aliases (/etc/aliases or, for other domains, the virtual map)
   mailserver-validate.sh    — verify the full setup
   mailserver-preinstall-check.sh — diagnose existing state before install
   pcm-reply-setup.sh        — enable the server-side reply archive (used by pcm-reply)
@@ -270,6 +270,13 @@ exit 0
 %doc %{_docdir}/%{name}/README.md
 
 %changelog
+* Mon Dec 14 2026 Dmytro Mosnenko <admin@example.com> - 3.4-1
+- Added: add-alias.sh supports other domains: LOCAL@DOMAIN (or a 3rd DOMAIN argument) writes to the
+  Postfix virtual alias map, rebuilds it with postmap and reloads Postfix; '*@domain' = catch-all.
+  --new-domain registers a not-yet-hosted domain in virtual_alias_domains. Existing entries are never
+  overwritten, a failed postmap rolls the file back, and the script warns when the domain is missing
+  from pcm-reply's own_domains or has no DKIM key. Calls without a domain behave exactly as before.
+
 * Wed Nov 18 2026 Dmytro Mosnenko <admin@example.com> - 3.3-1
 - Added: pcm-reply (/usr/bin/pcm-reply) — reply-all from the server to mail that arrived
   through an alias; finds the original in a private Maildir archive (user pcmreply).

@@ -16,7 +16,7 @@ Installs helper scripts under `/usr/libexec/postfix-custom-mailserver/`, plus th
 |---|---|
 | `mailserver-configure.sh` | Apply/refresh Postfix + OpenDKIM config (idempotent) |
 | `generate-dkim-key.sh` | Generate DKIM keys and register them |
-| `add-alias.sh` | Safely add `/etc/aliases` entries |
+| `add-alias.sh` | Safely add aliases — `/etc/aliases` for the main domain, the virtual map for any other domain |
 | `mailserver-validate.sh` | Full health check with colored output |
 | `mailserver-preinstall-check.sh` | Diagnose existing state before install |
 | `mailserver-init-config.sh` | Interactively create/complete `/etc/postfix-custom-mailserver.conf` (TLS + pcm-reply settings) |
@@ -63,7 +63,7 @@ Everything outside the marked block is **preserved**.
 sudo /usr/libexec/postfix-custom-mailserver/mailserver-preinstall-check.sh
 
 # Install or upgrade:
-sudo dnf install ./postfix-custom-mailserver-3.3-1.noarch.rpm
+sudo dnf install ./postfix-custom-mailserver-3.4-1.noarch.rpm
 ```
 
 ### 2. Set your server's hostname (important for DKIM)
@@ -112,12 +112,31 @@ This will print a DNS TXT record. Add it to your domain's DNS zone.
 ### 4. Add email aliases
 
 ```bash
-# Forward root mail to an external address:
+# Main domain (/etc/aliases — applies to every domain in Postfix's mydestination):
 sudo /usr/libexec/postfix-custom-mailserver/add-alias.sh root you@gmail.com
-
-# Forward a virtual user used by your app:
 sudo /usr/libexec/postfix-custom-mailserver/add-alias.sh noreply you@gmail.com
 ```
+
+**Other domains** (virtual aliases): write the full address, or pass the domain as a 3rd argument.
+The alias goes into the Postfix virtual map (the file from `virtual_alias_maps`,
+normally `/etc/postfix/virtual`), the map is rebuilt with `postmap` and Postfix is reloaded:
+
+```bash
+sudo /usr/libexec/postfix-custom-mailserver/add-alias.sh info@emailval.net you@gmail.com
+sudo /usr/libexec/postfix-custom-mailserver/add-alias.sh info you@gmail.com emailval.net   # same
+sudo /usr/libexec/postfix-custom-mailserver/add-alias.sh '*@emailval.net' you@gmail.com    # catch-all
+
+# A domain Postfix does not accept mail for yet: --new-domain adds it to virtual_alias_domains
+sudo /usr/libexec/postfix-custom-mailserver/add-alias.sh --new-domain hello@example.org you@gmail.com
+```
+
+Notes:
+- Existing aliases are never overwritten (the script shows the existing line and stops).
+- Without `--new-domain` the script refuses a domain Postfix does not host.
+- If `virtual_alias_maps` is empty, the script sets it to `lmdb:/etc/postfix/virtual` (or `hash:` where lmdb is unavailable).
+- For a **new** domain also: add an MX record, run `generate-dkim-key.sh <domain>`, and add the domain
+  to `PCM_REPLY_DOMAINS` in `/etc/postfix-custom-mailserver.conf` + run `pcm-reply-setup.sh --from-conf`
+  (so its mail is archived and `pcm-reply` can reply from it). The script prints a warning for the last two.
 
 ### 5. Validate
 
@@ -383,7 +402,7 @@ sudo dnf install -y rpm-build rpmdevtools systemd-rpm-macros
 rpmdev-setuptree
 
 # Create the source tarball
-VERSION=3.3
+VERSION=3.4
 tar -czf ~/rpmbuild/SOURCES/postfix-custom-mailserver-${VERSION}.tar.gz \
     --exclude='.git' \
     --exclude='.github' \
@@ -400,4 +419,4 @@ rpmbuild -ba ~/rpmbuild/SPECS/postfix-custom-mailserver.spec
 ls ~/rpmbuild/RPMS/noarch/
 ```
 
-Or use the GitHub Actions workflow (push a `v3.3` tag).
+Or use the GitHub Actions workflow (push a `v3.4` tag).
